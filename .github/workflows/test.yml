@@ -10,7 +10,15 @@ permissions:
 jobs:
   test:
     if: github.ref_type != 'tag'
-    uses: RemakeLive/tiktools-provider-sdk/.github/workflows/provider.yml@7ee9e4f0ad1405eb08c0e6ca71c268a6c4283e40
+    strategy:
+      matrix:
+        os: [ubuntu-22.04, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - run: cargo test --locked
   release:
     if: github.ref_type == 'tag' && github.event_name == 'push'
     permissions:
