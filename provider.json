@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "org.remakelive.twitch",
   "name": "Twitch",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "protocol": 1,
   "executable": "tiktools-provider-twitch",
   "capabilities": ["live.ingest", "live.chat", "live.subscriptions", "live.gifts"],
