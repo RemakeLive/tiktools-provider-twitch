@@ -311,8 +311,12 @@ fn event_message(
     occurred_at: Option<u64>,
     user: ViewerInput,
     payload: LivePayload,
-    extensions: Map<String, Value>,
+    mut extensions: Map<String, Value>,
 ) -> PlatformIngestMessage {
+    // A cheer also produces a Gift without a comment to index.
+    if !matches!(payload, LivePayload::Chat { .. }) {
+        extensions.remove("chatEmotes");
+    }
     PlatformIngestMessage::Event {
         stream: stream.into(),
         event: Box::new(LiveEventInput {
@@ -405,6 +409,29 @@ mod tests {
         assert_eq!(ext["twitch"]["emotes"], "25:2-6");
         assert_eq!(ext["chatEmotes"].as_array().unwrap().len(), 1);
         assert_eq!(ext["chatEmotes"][0]["index"], 3);
+    }
+
+    #[test]
+    fn bits_keep_raw_tags_but_only_chat_has_occurrences() {
+        let msg =
+            irc::parse("@user-id=42;bits=5;emotes=25:0-4 :a!a@host PRIVMSG #test :Kappa").unwrap();
+        let (user, chat, ext) = normalize(&msg).unwrap();
+        let gift = LivePayload::Gift {
+            id: "bits".into(),
+            name: "Bits".into(),
+            count: 1,
+            unit: "twitch_bits".into(),
+            amount: "5".into(),
+        };
+        for (payload, expected) in [(gift, false), (chat, true)] {
+            let PlatformIngestMessage::Event { event, .. } =
+                event_message("demo", None, None, user.clone(), payload, ext.clone())
+            else {
+                panic!("expected live event")
+            };
+            assert_eq!(event.extensions.contains_key("chatEmotes"), expected);
+            assert_eq!(event.extensions["twitch"]["bits"], "5");
+        }
     }
 
     #[test]
