@@ -1,5 +1,6 @@
 //! Guest chat transport for the TikTools LIVE provider protocol.
 #![forbid(unsafe_code)]
+mod directory;
 mod emotes;
 mod irc;
 
@@ -23,7 +24,18 @@ const URL: &str = "wss://irc-ws.chat.twitch.tv:443";
 #[tokio::main(flavor = "current_thread")]
 pub async fn run() -> io::Result<()> {
     let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
-    serve(ID, async |session, request| {
+    serve(ID, async |mut session, request| {
+        if let tiktools_provider_sdk::Request::Browse {
+            session_cookie,
+            keyword,
+            offset,
+        } = request
+        {
+            let result = directory::browse(&session_cookie, &keyword, offset).await;
+            return session
+                .send(tiktools_provider_sdk::Frame::Rooms { result })
+                .await;
+        }
         session.subscribe(request, subscribe).await
     })
     .await
@@ -250,6 +262,7 @@ async fn session_with_url(
                         },
                         capabilities: Capabilities {
                             chat: true,
+                            discovery: true,
                             subscriptions: true,
                             gifts: true,
                             ..Default::default()
