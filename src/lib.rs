@@ -34,6 +34,15 @@ async fn subscribe(
     stream: String,
     requested: String,
 ) -> Result<(), ProviderError> {
+    subscribe_at(session, stream, requested, URL).await
+}
+
+async fn subscribe_at(
+    session: &mut Session,
+    stream: String,
+    requested: String,
+    url: &str,
+) -> Result<(), ProviderError> {
     let channel = requested
         .trim_start_matches(['#', '@'])
         .to_ascii_lowercase();
@@ -43,7 +52,7 @@ async fn subscribe(
     let mut room = None;
     for attempt in 0..=5 {
         let error =
-            match session_with_url(&channel, &requested, &stream, session, &mut room, URL).await {
+            match session_with_url(&channel, &requested, &stream, session, &mut room, url).await {
                 Ok(()) => return Ok(()),
                 Err(error) => error,
             };
@@ -462,3 +471,6 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod loopback;
