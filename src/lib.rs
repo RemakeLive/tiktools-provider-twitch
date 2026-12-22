@@ -1,5 +1,6 @@
 //! Guest chat transport for the TikTools LIVE provider protocol.
 #![forbid(unsafe_code)]
+mod emotes;
 mod irc;
 
 use futures_util::{SinkExt, StreamExt};
@@ -352,9 +353,18 @@ fn normalize(message: &irc::Message<'_>) -> Option<(ViewerInput, LivePayload, Ma
         }),
     );
     let payload = match message.command {
-        "PRIVMSG" => LivePayload::Chat {
-            comment: message.trailing.unwrap_or("").into(),
-        },
+        "PRIVMSG" => {
+            let comment = message.trailing.unwrap_or("");
+            if let Some(tag) = message.tags.get("emotes") {
+                let items = emotes::occurrences(comment, tag);
+                if !items.is_empty() {
+                    extensions.insert("chatEmotes".into(), Value::Array(items));
+                }
+            }
+            LivePayload::Chat {
+                comment: comment.into(),
+            }
+        }
         "USERNOTICE" => match message.tags.get("msg-id").map(String::as_str) {
             Some("sub" | "resub" | "subgift" | "anonsubgift") => LivePayload::Subscription {
                 tier: message.tags.get("msg-param-sub-plan").cloned(),
@@ -385,6 +395,17 @@ fn valid_login(login: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn emotes_preserve_original_text_and_wire_tags() {
+        let msg = irc::parse("@user-id=42;emotes=25:2-6 :a!a@host PRIVMSG #test :🎵 Kappa Kappa")
+            .unwrap();
+        let (_, payload, ext) = normalize(&msg).unwrap();
+        assert!(matches!(payload, LivePayload::Chat { comment } if comment == "🎵 Kappa Kappa"));
+        assert_eq!(ext["twitch"]["emotes"], "25:2-6");
+        assert_eq!(ext["chatEmotes"].as_array().unwrap().len(), 1);
+        assert_eq!(ext["chatEmotes"][0]["index"], 3);
+    }
 
     #[test]
     fn chat_preserves_viewer_and_message() {
